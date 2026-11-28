@@ -289,6 +289,24 @@ h1, h2, h3, p { margin-top: 0; }
 .toggle-switch > span { background: white; border-radius: 50%; display: block; height: 17px; transition: transform .15s; width: 17px; }
 .toggle-switch.toggle-on { background: #7658df; }
 .toggle-switch.toggle-on > span { transform: translateX(16px); }
+.analytics-section { margin-top: 27px; }
+.analytics-grid { display: grid; gap: 13px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.analytics-grid .summary-card { min-height: 126px; }
+.analytics-lower-grid { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; margin-top: 16px; }
+.analytics-project-card, .insight-card { background: #fff; border: 1px solid #eeedf2; border-radius: 9px; padding: 15px 16px; }
+.analytics-project-card .widget-heading, .insight-card .widget-heading { margin-bottom: 12px; }
+.analytics-project-list { display: grid; gap: 14px; }
+.analytics-project-heading { align-items: center; display: flex; justify-content: space-between; }
+.analytics-project-heading > span { align-items: center; color: #555465; display: flex; font-size: 9px; gap: 7px; }
+.analytics-project-heading small { color: #9998a5; font-size: 8px; }
+.analytics-project .project-progress-track { margin-top: 8px; }
+.insight-source { color: #9998a5; font-size: 8px; line-height: 1.5; margin: -4px 0 15px; }
+.insight-state { color: #858493; font-size: 10px; }
+.insight-quote { margin: 0; }
+.insight-quote p { color: #575665; font: 600 13px/1.6 Manrope, sans-serif; margin-bottom: 10px; }
+.insight-quote cite { color: #8d8c99; font-size: 9px; font-style: normal; }
+.insight-error p { color: #a45b54; font-size: 9px; margin-bottom: 10px; }
+.insight-error .button { padding: 7px 10px; }
 .document-preview-content { padding: 20px 24px 24px; }
 .document-preview-content p { color: #777686; font-size: 10px; line-height: 1.6; }
 .document-preview-content .button { padding: 8px 12px; }
@@ -403,6 +421,12 @@ h1, h2, h3, p { margin-top: 0; }
   .form-row { gap: 8px; }
   .task-form, .modal-header { padding-left: 17px; padding-right: 17px; }
   .project-picker-grid, .team-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .analytics-lower-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }

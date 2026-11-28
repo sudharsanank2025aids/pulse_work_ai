@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   Bell,
+  BarChart3,
   CalendarDays,
   Check,
   CheckCheck,
@@ -13,6 +14,7 @@ import {
   CircleHelp,
   Clock3,
   Command,
+  ClipboardList,
   FileText,
   FolderKanban,
   LayoutDashboard,
@@ -28,6 +30,12 @@ import {
   X,
 } from "lucide-react";
 import { z } from "zod";
+
+const quoteSchema = z.object({
+  id: z.number(),
+  quote: z.string().trim().min(1).max(500),
+  author: z.string().trim().min(1).max(100),
+}).strict();
 
 const createTaskSchema = (projectNames) =>
   z
@@ -135,7 +143,10 @@ const initialTasks = [
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
+  { label: "Tasks", icon: ClipboardList },
   { label: "My tasks", icon: ListTodo, count: "8" },
+  { label: "Analytics", icon: BarChart3 },
+  { label: "Settings", icon: Settings2 },
   { label: "Projects", icon: FolderKanban },
   { label: "Team", icon: Users },
   { label: "Documents", icon: FileText },
@@ -240,7 +251,7 @@ function Sidebar({
           {workspaceMenuOpen && (
             <div className="sidebar-popover workspace-menu">
               <div className="workspace-current"><span className="workspace-icon">{workspace[0]}</span><span><strong>{workspace}</strong><small>Current workspace</small></span><Check size={14} /></div>
-              <button className="popover-option" type="button" onClick={() => { onSetWorkspace(workspace); onNavigate("Preferences"); }}>Workspace settings <ArrowRight size={14} /></button>
+              <button className="popover-option" type="button" onClick={() => { onSetWorkspace(workspace); onNavigate("Settings"); }}>Workspace settings <ArrowRight size={14} /></button>
             </div>
           )}
         </div>
@@ -251,6 +262,7 @@ function Sidebar({
             <button
               className={`nav-item${activePage === label ? " nav-item-active" : ""}`}
               key={label}
+              aria-current={activePage === label ? "page" : undefined}
               onClick={() => {
                 onNavigate(label);
                 onClose();
@@ -579,7 +591,7 @@ function PreferencesPage({ defaultPriority, onDefaultPriorityChange, taskNotific
   return (
     <section className="preferences-section">
       <div className="section-heading">
-        <div><h2>Preferences</h2><p>Choose how PulseWorks AI works for you.</p></div>
+        <div><h2>Settings</h2><p>Choose how PulseWorks AI works for you.</p></div>
       </div>
       <div className="preference-row">
         <div><strong>Default task priority</strong><span>Used when you create a new task.</span></div>
@@ -590,6 +602,133 @@ function PreferencesPage({ defaultPriority, onDefaultPriorityChange, taskNotific
       <div className="preference-row">
         <div><strong>Task notifications</strong><span>Show workspace alerts when tasks are updated.</span></div>
         <button className={`toggle-switch${taskNotifications ? " toggle-on" : ""}`} type="button" role="switch" aria-checked={taskNotifications} aria-label="Task notifications" onClick={() => onTaskNotificationsChange((enabled) => !enabled)}><span /></button>
+      </div>
+    </section>
+  );
+}
+
+function AnalyticsPage({ tasks, projects }) {
+  const [quoteState, setQuoteState] = useState({ status: "loading" });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const completedTasks = tasks.filter((task) => task.status === "Complete").length;
+  const openTasks = tasks.length - completedTasks;
+  const completionRate = tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 8000);
+
+    const loadQuote = async () => {
+      setQuoteState({ status: "loading" });
+      try {
+        const response = await fetch("https://dummyjson.com/quotes/random", {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("The quote service returned an error.");
+        if (!response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+          throw new Error("The quote service returned an unsupported response.");
+        }
+
+        const result = quoteSchema.safeParse(await response.json());
+        if (!result.success) throw new Error("The quote service returned invalid data.");
+        setQuoteState({ status: "success", quote: result.data });
+      } catch {
+        if (!controller.signal.aborted || timedOut) {
+          setQuoteState({
+            status: "error",
+            message: timedOut
+              ? "The quote service took too long to respond."
+              : "The external insight is unavailable right now.",
+          });
+        }
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    };
+
+    loadQuote();
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [refreshKey]);
+
+  return (
+    <section className="analytics-section">
+      <div className="analytics-grid">
+        <article className="summary-card">
+          <div className="summary-top"><span className="summary-icon summary-icon-purple"><ListTodo size={18} /></span></div>
+          <span className="summary-label">Total tasks</span>
+          <div className="summary-value">{tasks.length} <span>tasks</span></div>
+        </article>
+        <article className="summary-card">
+          <div className="summary-top"><span className="summary-icon summary-icon-green"><CheckCheck size={18} /></span></div>
+          <span className="summary-label">Completed</span>
+          <div className="summary-value">{completedTasks} <span>tasks</span></div>
+        </article>
+        <article className="summary-card">
+          <div className="summary-top"><span className="summary-icon summary-icon-orange"><Clock3 size={18} /></span></div>
+          <span className="summary-label">Open tasks</span>
+          <div className="summary-value">{openTasks} <span>tasks</span></div>
+        </article>
+        <article className="summary-card">
+          <div className="summary-top"><span className="summary-icon summary-icon-blue"><Activity size={18} /></span></div>
+          <span className="summary-label">Completion rate</span>
+          <div className="summary-value">{completionRate}<span>%</span></div>
+          <div className="summary-progress"><span style={{ width: `${completionRate}%` }} /></div>
+        </article>
+      </div>
+
+      <div className="analytics-lower-grid">
+        <section className="project-progress-card analytics-project-card">
+          <div className="widget-heading">
+            <div><span className="widget-icon"><FolderKanban size={16} /></span><h2>Project completion</h2></div>
+          </div>
+          <div className="analytics-project-list">
+            {projects.map((project) => {
+              const projectTasks = tasks.filter((task) => task.project === project.name);
+              const projectDone = projectTasks.filter((task) => task.status === "Complete").length;
+              const projectProgress = projectTasks.length ? Math.round((projectDone / projectTasks.length) * 100) : 0;
+              return (
+                <div className="analytics-project" key={project.name}>
+                  <div className="analytics-project-heading">
+                    <span><span className={`project-dot dot-${project.color}`} />{project.name}</span>
+                    <small>{projectDone}/{projectTasks.length} complete</small>
+                  </div>
+                  <div className="project-progress-track"><span style={{ width: `${projectProgress}%` }} /></div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="insight-card" aria-live="polite">
+          <div className="widget-heading">
+            <div><span className="widget-icon widget-icon-green"><Sparkles size={16} /></span><h2>Daily productivity insight</h2></div>
+          </div>
+          <p className="insight-source">A read-only quote from DummyJSON. No workspace or task data is sent.</p>
+          {quoteState.status === "loading" && <p className="insight-state">Loading an external insight…</p>}
+          {quoteState.status === "success" && (
+            <blockquote className="insight-quote">
+              <p>“{quoteState.quote.quote}”</p>
+              <cite>— {quoteState.quote.author}</cite>
+            </blockquote>
+          )}
+          {quoteState.status === "error" && (
+            <div className="insight-error" role="alert">
+              <p>{quoteState.message}</p>
+              <button className="button button-secondary" type="button" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button>
+            </div>
+          )}
+        </section>
       </div>
     </section>
   );
@@ -713,7 +852,7 @@ function App() {
           <div className="topbar-actions">
             <label className="search-box">
               <Search size={16} />
-              <input ref={searchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={activePage === "Preferences" ? "Search unavailable" : "Search this page..."} aria-label="Search this page" disabled={activePage === "Preferences"} />
+              <input ref={searchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={activePage === "Settings" ? "Search unavailable" : "Search this page..."} aria-label="Search this page" disabled={activePage === "Settings"} />
               <kbd><Command size={11} /> K</kbd>
             </label>
             <div className="topbar-popover-wrap">
@@ -730,7 +869,7 @@ function App() {
                 <div className="topbar-popover notification-popover">
                   <div className="popover-heading"><strong>Notifications</strong><button type="button" onClick={() => setNotificationRead(true)}>Mark all read</button></div>
                   {!taskNotifications
-                    ? <div className="popover-empty"><p>Task alerts are turned off.</p><button type="button" onClick={() => navigate("Preferences")}>Manage preferences</button></div>
+                    ? <div className="popover-empty"><p>Task alerts are turned off.</p><button type="button" onClick={() => navigate("Settings")}>Manage settings</button></div>
                     : notificationRead
                     ? <p className="popover-empty">You&apos;re all caught up.</p>
                     : <div className="notification-item"><span className="notification-item-dot" /><p><strong>Phoenix Baker</strong> completed Update user flow.<small>12 minutes ago</small></p></div>}
@@ -744,7 +883,7 @@ function App() {
                 <div className="topbar-popover profile-popover">
                   <div className="popover-user"><Avatar person={people[0]} /><span><strong>Olivia Rhye</strong><small>olivia@studio.co</small></span></div>
                   <button type="button" onClick={() => navigate("My tasks")}>My tasks</button>
-                  <button type="button" onClick={() => navigate("Preferences")}>Preferences</button>
+                  <button type="button" onClick={() => navigate("Settings")}>Settings</button>
                 </div>
               )}
             </div>
@@ -808,11 +947,11 @@ function App() {
             </section>
           )}
 
-          {(activePage === "Overview" || activePage === "My tasks" || activePage === "Projects") && <section className="tasks-section">
+          {(activePage === "Overview" || activePage === "Tasks" || activePage === "My tasks" || activePage === "Projects") && <section className="tasks-section">
             <div className="section-heading">
               <div>
-                <div className="section-title-row"><h2>{activePage === "Projects" ? selectedProject || "All project tasks" : activePage === "My tasks" ? `Tasks for ${selectedAssignee.split(" ")[0]}` : "Tasks for you"}</h2><span className="task-count">{visibleTasks.length}</span></div>
-                <p>{activePage === "Projects" ? "Plan, assign, and track project work." : "Keep your momentum going."}</p>
+                <div className="section-title-row"><h2>{activePage === "Projects" ? selectedProject || "All project tasks" : activePage === "My tasks" ? `Tasks for ${selectedAssignee.split(" ")[0]}` : activePage === "Tasks" ? "All workspace tasks" : "Tasks for you"}</h2><span className="task-count">{visibleTasks.length}</span></div>
+                <p>{activePage === "Projects" ? "Plan, assign, and track project work." : activePage === "Tasks" ? "Track and update tasks across your workspace." : "Keep your momentum going."}</p>
               </div>
               <div className="task-controls">
                 {activePage === "My tasks" && (
@@ -836,7 +975,8 @@ function App() {
 
           {activePage === "Team" && <TeamDirectory tasks={tasks} search={search} onViewTasks={(name) => { setSelectedAssignee(name); navigate("My tasks"); }} />}
           {activePage === "Documents" && <DocumentsPage search={search} onOpenDocument={setSelectedDocument} />}
-          {activePage === "Preferences" && <PreferencesPage defaultPriority={defaultPriority} onDefaultPriorityChange={setDefaultPriority} taskNotifications={taskNotifications} onTaskNotificationsChange={setTaskNotifications} />}
+          {activePage === "Analytics" && <AnalyticsPage tasks={tasks} projects={projects} />}
+          {activePage === "Settings" && <PreferencesPage defaultPriority={defaultPriority} onDefaultPriorityChange={setDefaultPriority} taskNotifications={taskNotifications} onTaskNotificationsChange={setTaskNotifications} />}
 
           {activePage === "Overview" && <section className="bottom-grid">
             <article className="project-progress-card">
@@ -860,7 +1000,7 @@ function App() {
               <div className="activity-item"><Avatar person={people[2]} small /><div><p><strong>Lana</strong> commented on <b>Q3 roadmap</b></p><span>1 hour ago · Product design</span></div><span className="activity-comment">2</span></div>
             </article>
           </section>}
-          <footer className="page-footer"><span>© {new Date().getFullYear()} PulseWorks AI</span><span><span className="footer-status-dot" /> Your workspace is up to date</span><button type="button" onClick={() => navigate("Preferences")}><Settings2 size={14} /> Preferences</button></footer>
+          <footer className="page-footer"><span>© {new Date().getFullYear()} PulseWorks AI</span><span><span className="footer-status-dot" /> Your workspace is up to date</span><button type="button" onClick={() => navigate("Settings")}><Settings2 size={14} /> Settings</button></footer>
         </div>
       </main>
       {popover === "plan" && <div className="sidebar-flyout" role="dialog" aria-label="Plan details"><button className="icon-button flyout-close" type="button" aria-label="Close plan details" onClick={() => setPopover("")}><X size={15} /></button><strong>Free workspace plan</strong><p>You&apos;re using 6.8 GB of 10 GB storage. Contact your workspace owner to explore plan options.</p></div>}

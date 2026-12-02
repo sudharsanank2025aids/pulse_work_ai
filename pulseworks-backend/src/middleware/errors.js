@@ -20,6 +20,16 @@ export function errorHandler(error, _req, res, next) {
     return;
   }
 
+  if (error.code === "LIMIT_FILE_SIZE") {
+    res.status(413).json({ error: "Image must be 5 MB or smaller" });
+    return;
+  }
+
+  if (error.code === "LIMIT_UNEXPECTED_FILE") {
+    res.status(400).json({ error: "Upload one image using the 'image' field" });
+    return;
+  }
+
   if (error.name === "ZodError") {
     res.status(400).json({
       error: "Invalid request",

@@ -1,10 +1,26 @@
 import { Router } from "express";
+import multer from "multer";
+import path from "node:path";
 import Task from "../models/Task.js";
 import User from "../models/User.js";
 import { HttpError } from "../middleware/errors.js";
+import { uploadTaskImage } from "../services/cloudinary.js";
 import { createTaskSchema, idSchema, updateTaskSchema } from "../validation.js";
 
 const router = Router();
+const maxImageSize = 5 * 1024 * 1024;
+const allowedImageTypes = new Set(["image/avif", "image/gif", "image/jpeg", "image/png", "image/webp"]);
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: maxImageSize, files: 1 },
+  fileFilter(_req, file, callback) {
+    if (!allowedImageTypes.has(file.mimetype)) {
+      callback(new HttpError(400, "Only JPEG, PNG, GIF, WebP, or AVIF images are allowed"));
+      return;
+    }
+    callback(null, true);
+  },
+});
 
 async function ensureAssigneeExists(assigneeId) {
   if (assigneeId && !(await User.exists({ _id: assigneeId }))) {
@@ -30,6 +46,26 @@ router.get("/:id", async (req, res) => {
   const task = await Task.findById(id).populate("assignee", "name initials color").lean();
   if (!task) throw new HttpError(404, "Task not found");
   res.json({ data: task });
+});
+
+router.post("/:id/attachments", imageUpload.single("image"), async (req, res) => {
+  const id = idSchema.parse(req.params.id);
+  if (!req.file) throw new HttpError(400, "An image file is required in the 'image' field");
+
+  const task = await Task.findById(id);
+  if (!task) throw new HttpError(404, "Task not found");
+
+  const uploaded = await uploadTaskImage(req.file.buffer, id);
+  const attachment = {
+    ...uploaded,
+    originalName: path.basename(req.file.originalname),
+    contentType: req.file.mimetype,
+    size: req.file.size,
+  };
+  task.attachments.push(attachment);
+  await task.save();
+
+  res.status(201).json({ data: task.attachments.at(-1) });
 });
 
 router.patch("/:id", async (req, res) => {

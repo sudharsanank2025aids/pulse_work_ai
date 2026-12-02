@@ -81,3 +81,39 @@ test("unknown API routes use the global not-found handler", async () => {
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "Route not found" });
 });
+
+test("task image uploads reject non-image files", async () => {
+  const form = new FormData();
+  form.append("image", new Blob(["not an image"], { type: "text/plain" }), "notes.txt");
+
+  const response = await fetch(`${baseUrl}/api/tasks/507f1f77bcf86cd799439011/attachments`, {
+    method: "POST",
+    body: form,
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Only JPEG, PNG, GIF, WebP, or AVIF images are allowed/);
+});
+
+test("task image uploads enforce the 5 MB limit", async () => {
+  const form = new FormData();
+  form.append("image", new Blob([Buffer.alloc(5 * 1024 * 1024 + 1)], { type: "image/png" }), "large.png");
+
+  const response = await fetch(`${baseUrl}/api/tasks/507f1f77bcf86cd799439011/attachments`, {
+    method: "POST",
+    body: form,
+  });
+
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), { error: "Image must be 5 MB or smaller" });
+});
+
+test("task image uploads require a file", async () => {
+  const response = await fetch(`${baseUrl}/api/tasks/507f1f77bcf86cd799439011/attachments`, {
+    method: "POST",
+    body: new FormData(),
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /An image file is required/);
+});

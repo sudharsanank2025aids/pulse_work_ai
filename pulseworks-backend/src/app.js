@@ -2,6 +2,8 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { HttpError, errorHandler, notFoundHandler } from "./middleware/errors.js";
+import { requireAuth } from "./middleware/auth.js";
+import authRouter from "./routes/auth.js";
 import tasksRouter from "./routes/tasks.js";
 import usersRouter from "./routes/users.js";
 
@@ -23,13 +25,15 @@ app.use(cors({
   },
   methods: ["GET", "POST", "PATCH", "DELETE"],
   allowedHeaders: ["Content-Type"],
+  credentials: true,
 }));
 app.use(express.json({ limit: "16kb", strict: true }));
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
-app.use("/api/tasks", tasksRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/tasks", requireAuth, tasksRouter);
 app.use("/api/users", usersRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);

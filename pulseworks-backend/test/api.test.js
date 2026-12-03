@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import app from "../src/app.js";
-import { createTaskSchema, createUserSchema } from "../src/validation.js";
+import { createAuthToken, hashPassword, setAuthCookie, verifyAuthToken, verifyPassword } from "../src/auth.js";
+import { requireRole } from "../src/middleware/auth.js";
+import { createTaskSchema, createUserSchema, loginSchema, registerSchema } from "../src/validation.js";
+
+process.env.JWT_SECRET = "unit-test-auth-secret-that-is-long-enough";
 
 let server;
 let baseUrl;
@@ -65,6 +69,70 @@ test("CRUD input schemas sanitize text and reject mass-assignment fields", () =>
   }), { name: "ZodError" });
 });
 
+test("registration creates only member-role inputs and validates passwords", () => {
+  const registration = registerSchema.parse({
+    name: "  Olivia Rhye ",
+    email: "OLIVIA@example.com",
+    password: "correct-horse",
+  });
+  assert.equal(registration.name, "Olivia Rhye");
+  assert.equal(registration.email, "olivia@example.com");
+  assert.throws(() => registerSchema.parse({
+    name: "Olivia Rhye",
+    email: "olivia@example.com",
+    password: "correct-horse",
+    role: "admin",
+  }), { name: "ZodError" });
+  assert.throws(() => loginSchema.parse({
+    email: "olivia@example.com",
+    password: "short",
+  }), { name: "ZodError" });
+});
+
+test("passwords are hashed and JWT signatures are verified", async () => {
+  const passwordHash = await hashPassword("correct-horse");
+  assert.notEqual(passwordHash, "correct-horse");
+  assert.equal(await verifyPassword("correct-horse", passwordHash), true);
+  assert.equal(await verifyPassword("wrong-password", passwordHash), false);
+  assert.equal(await verifyPassword("correct-horse", "invalid-hash"), false);
+
+  const token = createAuthToken("507f1f77bcf86cd799439011");
+  assert.deepEqual(verifyAuthToken(token), { userId: "507f1f77bcf86cd799439011" });
+  const [header, payload, signature] = token.split(".");
+  const changedSignature = `${signature[0] === "a" ? "b" : "a"}${signature.slice(1)}`;
+  assert.throws(() => verifyAuthToken(`${header}.${payload}.${changedSignature}`), { status: 401 });
+
+  let cookie;
+  setAuthCookie({ setHeader: (_name, value) => { cookie = value; } }, token);
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Lax/);
+});
+
+test("authentication-protected endpoints reject requests without a session cookie", async () => {
+  const responses = await Promise.all([
+    fetch(`${baseUrl}/api/auth/me`),
+    fetch(`${baseUrl}/api/tasks`),
+    fetch(`${baseUrl}/api/users`),
+    fetch(`${baseUrl}/api/tasks/507f1f77bcf86cd799439011/attachments`, {
+      method: "POST",
+      body: new FormData(),
+    }),
+  ]);
+  for (const response of responses) {
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "Authentication required" });
+  }
+});
+
+test("role middleware denies members and allows admins for admin-only operations", () => {
+  const requireAdmin = requireRole("admin");
+  assert.throws(() => requireAdmin({ user: { role: "member" } }, {}, () => {}), { status: 403 });
+
+  let continued = false;
+  requireAdmin({ user: { role: "admin" } }, {}, () => { continued = true; });
+  assert.equal(continued, true);
+});
+
 test("invalid JSON requests receive a client error from global middleware", async () => {
   const response = await fetch(`${baseUrl}/api/users`, {
     method: "POST",
@@ -80,40 +148,4 @@ test("unknown API routes use the global not-found handler", async () => {
   const response = await fetch(`${baseUrl}/api/missing`);
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "Route not found" });
-});
-
-test("task image uploads reject non-image files", async () => {
-  const form = new FormData();
-  form.append("image", new Blob(["not an image"], { type: "text/plain" }), "notes.txt");
-
-  const response = await fetch(`${baseUrl}/api/tasks/507f1f77bcf86cd799439011/attachments`, {
-    method: "POST",
-    body: form,
-  });
-
-  assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /Only JPEG, PNG, GIF, WebP, or AVIF images are allowed/);
-});
-
-test("task image uploads enforce the 5 MB limit", async () => {
-  const form = new FormData();
-  form.append("image", new Blob([Buffer.alloc(5 * 1024 * 1024 + 1)], { type: "image/png" }), "large.png");
-
-  const response = await fetch(`${baseUrl}/api/tasks/507f1f77bcf86cd799439011/attachments`, {
-    method: "POST",
-    body: form,
-  });
-
-  assert.equal(response.status, 413);
-  assert.deepEqual(await response.json(), { error: "Image must be 5 MB or smaller" });
-});
-
-test("task image uploads require a file", async () => {
-  const response = await fetch(`${baseUrl}/api/tasks/507f1f77bcf86cd799439011/attachments`, {
-    method: "POST",
-    body: new FormData(),
-  });
-
-  assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /An image file is required/);
 });

@@ -25,17 +25,36 @@ from the demo dashboard:
 
 1. Start MongoDB locally or provide a MongoDB connection string.
 2. Copy `pulseworks-backend/.env.example` to `pulseworks-backend/.env` and set
-   `MONGODB_URI`, `PORT`, the allowed `FRONTEND_ORIGIN`, and your Cloudinary
-   cloud name, API key, and API secret.
+   `MONGODB_URI`, `PORT`, the allowed `FRONTEND_ORIGIN`, a random `JWT_SECRET`
+   of at least 32 bytes, and your Cloudinary cloud name, API key, and API secret.
+   Generate a JWT secret with
+   `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
 3. Run `npm install` and `npm run dev` from `pulseworks-backend/`.
 
 The API uses Helmet security headers, restricts browser CORS to
 `FRONTEND_ORIGIN` (comma-separated origins are supported), validates and
-sanitizes JSON payloads, and returns consistent global errors. CRUD resources
-are available at `/api/tasks` and `/api/users`; each supports collection GET
-and POST plus item GET, PATCH, and DELETE. Task `assignee` values are MongoDB
-User IDs. `GET /api/health` is available for health checks. The existing
-frontend continues to use its local sample data.
+sanitizes JSON payloads, and returns consistent global errors. Register and
+log in through `POST /api/auth/register` and `POST /api/auth/login`; both set
+an HttpOnly JWT cookie. `GET /api/auth/me` returns the signed-in user and
+`POST /api/auth/logout` clears the cookie. Passwords are stored as scrypt
+hashes. Registration always creates a `member`; roles cannot be selected in
+the public registration form. Admins can manage users at `/api/users`, while
+both admins and members can use `/api/tasks`. All resource endpoints require
+authentication. The first admin can be promoted directly in MongoDB after
+registering:
+
+```javascript
+db.users.updateOne(
+  { email: "admin@example.com" },
+  { $set: { role: "admin" } },
+)
+```
+
+In production the auth cookie is marked `Secure`; it expires after six hours.
+Set the frontend API base URL with `VITE_API_URL` if the backend is not at
+`http://localhost:3000/api`. The dashboard still uses its local sample task
+data; the backend task routes are available for authenticated API clients.
+`GET /api/health` is available for health checks.
 
 Task image attachments can be uploaded to
 `POST /api/tasks/:id/attachments` as `multipart/form-data` with one `image`

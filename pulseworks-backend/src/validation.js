@@ -10,18 +10,26 @@ const optionalText = (max) => cleanText(max).optional();
 
 const email = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Must be a valid MongoDB identifier");
+const password = z.string().min(8).max(128);
 
 const userFields = {
   name: cleanText(80).pipe(z.string().min(1)),
   email,
   initials: optionalText(4),
   color: z.enum(["lilac", "peach", "blue", "mint"]).optional(),
-  role: optionalText(80),
+  role: z.enum(["admin", "member"]).optional(),
 };
 
 export const createUserSchema = z.object(userFields).strict();
+export const adminCreateUserSchema = z.object({ ...userFields, password }).strict();
 export const updateUserSchema = z.object(userFields).partial().strict()
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
+export const registerSchema = z.object({
+  name: userFields.name,
+  email,
+  password,
+}).strict();
+export const loginSchema = z.object({ email, password }).strict();
 
 const taskFields = {
   title: cleanText(80).pipe(z.string().min(3)),

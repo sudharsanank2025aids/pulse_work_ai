@@ -30,6 +30,8 @@ import {
   X,
 } from "lucide-react";
 import { z } from "zod";
+import AuthScreen from "./AuthScreen.jsx";
+import { authRequest } from "./auth.js";
 
 const quoteSchema = z.object({
   id: z.number(),
@@ -229,6 +231,7 @@ function Sidebar({
   onUpgrade,
   onHelp,
   onProfile,
+  currentUser,
 }) {
   return (
     <>
@@ -305,8 +308,8 @@ function Sidebar({
           </div>
           <button className="nav-item utility-item" type="button" onClick={onHelp}><CircleHelp size={18} /><span>Help & support</span></button>
           <button className="profile-button" type="button" onClick={onProfile}>
-            <Avatar person={people[0]} />
-            <span className="profile-info"><strong>Olivia Rhye</strong><small>olivia@studio.co</small></span>
+            <Avatar person={currentUser} />
+            <span className="profile-info"><strong>{currentUser.name}</strong><small>{currentUser.email}</small></span>
             <MoreHorizontal size={19} />
           </button>
         </div>
@@ -735,6 +738,9 @@ function AnalyticsPage({ tasks, projects }) {
 }
 
 function App() {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
   const [tasks, setTasks] = useState(initialTasks);
   const [projects, setProjects] = useState(initialProjects);
   const [showForm, setShowForm] = useState(false);
@@ -753,6 +759,23 @@ function App() {
   const [defaultPriority, setDefaultPriority] = useState("Medium");
   const [taskNotifications, setTaskNotifications] = useState(true);
   const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    authRequest("/auth/me")
+      .then((user) => {
+        if (active) setCurrentUser(user);
+      })
+      .catch((error) => {
+        if (active && error.status !== 401) setAuthError(error.message);
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const visibleTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -825,6 +848,24 @@ function App() {
     setWorkspaceMenuOpen(false);
   };
 
+  const signOut = async () => {
+    try {
+      await authRequest("/auth/logout", { method: "POST" });
+      setCurrentUser(null);
+      setPopover("");
+      setAuthError("");
+    } catch (error) {
+      setAuthError(error.message);
+    }
+  };
+
+  if (authLoading) {
+    return <main className="auth-loading" role="status">Loading your workspace...</main>;
+  }
+  if (!currentUser) {
+    return <AuthScreen initialError={authError} onAuthenticated={(user) => { setCurrentUser(user); setAuthError(""); }} />;
+  }
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -844,6 +885,7 @@ function App() {
         onUpgrade={() => setPopover(popover === "plan" ? "" : "plan")}
         onHelp={() => setPopover(popover === "help" ? "" : "help")}
         onProfile={() => setPopover(popover === "profile" ? "" : "profile")}
+        currentUser={currentUser}
       />
       <main className="main-panel">
         <header className="topbar">
@@ -878,12 +920,14 @@ function App() {
             </div>
             <span className="topbar-divider" />
             <div className="topbar-popover-wrap">
-              <button className="topbar-avatar-button" aria-label="Open profile menu" aria-expanded={popover === "profile"} type="button" onClick={() => setPopover(popover === "profile" ? "" : "profile")}><Avatar person={people[0]} /><ChevronDown size={14} /></button>
+              <button className="topbar-avatar-button" aria-label="Open profile menu" aria-expanded={popover === "profile"} type="button" onClick={() => setPopover(popover === "profile" ? "" : "profile")}><Avatar person={currentUser} /><ChevronDown size={14} /></button>
               {popover === "profile" && (
                 <div className="topbar-popover profile-popover">
-                  <div className="popover-user"><Avatar person={people[0]} /><span><strong>Olivia Rhye</strong><small>olivia@studio.co</small></span></div>
+                  <div className="popover-user"><Avatar person={currentUser} /><span><strong>{currentUser.name}</strong><small>{currentUser.email} · {currentUser.role}</small></span></div>
+                  {authError && <p className="auth-error" role="alert">{authError}</p>}
                   <button type="button" onClick={() => navigate("My tasks")}>My tasks</button>
                   <button type="button" onClick={() => navigate("Settings")}>Settings</button>
+                  <button type="button" onClick={signOut}>Sign out</button>
                 </div>
               )}
             </div>
@@ -895,7 +939,7 @@ function App() {
           <div className="welcome-row">
             <div>
               <div className="date-kicker"><span className="live-dot" /> {todayLabel}</div>
-              <h1>{activePage === "Overview" ? <>Good morning, Olivia <span className="wave">✦</span></> : activePage === "Projects" && selectedProject ? selectedProject : activePage}</h1>
+              <h1>{activePage === "Overview" ? <>Good morning, {currentUser.name.split(" ")[0]} <span className="wave">✦</span></> : activePage === "Projects" && selectedProject ? selectedProject : activePage}</h1>
               <p className="welcome-subtitle">{activePage === "Overview" ? "Here's what's happening with your workspace today." : `Your ${activePage.toLowerCase()} workspace.`}</p>
             </div>
             <button className="button button-primary create-button" onClick={() => setShowForm(true)} type="button"><Plus size={17} /> Create task</button>

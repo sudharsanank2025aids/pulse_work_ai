@@ -52,3 +52,12 @@ export const updateTaskSchema = z.object(taskFields).partial().strict()
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
 
 export const idSchema = objectId;
+
+export const summarizeTaskSchema = z.object({
+  title: cleanText(80).pipe(z.string().min(3)),
+  description: optionalText(280),
+  project: optionalText(80),
+  priority: z.enum(["Low", "Medium", "High"]).optional(),
+  status: z.enum(["To do", "In progress", "Complete"]).optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+}).strict();

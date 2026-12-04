@@ -56,6 +56,18 @@ Set the frontend API base URL with `VITE_API_URL` if the backend is not at
 data; the backend task routes are available for authenticated API clients.
 `GET /api/health` is available for health checks.
 
+## AI task summarizer
+
+Authenticated clients can request a task summary through
+`POST /api/ai/summarize` with a JSON body containing `title` and optional
+task context fields, or through `POST /api/tasks/:id/summarize` for a MongoDB
+task. Configure `AI_API_KEY` in `pulseworks-backend/.env`; `AI_API_URL`,
+`AI_MODEL`, and `AI_REQUEST_TIMEOUT_MS` optionally select an OpenAI-compatible
+provider and timeout. AI requests are server-side proxy calls, so provider
+credentials are never exposed to the browser. Summaries are rate-limited per
+authenticated user (10 requests per 15 minutes by default); override limits
+with `AI_RATE_LIMIT_MAX` and `AI_RATE_LIMIT_WINDOW_MS`.
+
 Task image attachments can be uploaded to
 `POST /api/tasks/:id/attachments` as `multipart/form-data` with one `image`
 field. JPEG, PNG, GIF, WebP, and AVIF files up to 5 MB are accepted. Images are

@@ -197,8 +197,13 @@ h1, h2, h3, p { margin-top: 0; }
 .task-menu { background: white; border: 1px solid #ecebf2; border-radius: 7px; box-shadow: 0 8px 20px #29253b1a; min-width: 130px; padding: 4px; position: absolute; right: 0; top: 24px; z-index: 5; }
 .task-menu button { background: transparent; border: 0; border-radius: 4px; color: #666575; cursor: pointer; display: block; font-size: 9px; padding: 8px; text-align: left; width: 100%; }
 .task-menu button:hover { background: #f6f5f9; }
+.task-menu button { align-items: center; gap: 5px; }
+.task-menu button:first-child { display: flex; }
 .task-menu .menu-danger { color: #c9524a; }
 .task-description { color: #90909f; font-size: 9px; line-height: 1.5; margin: 5px 0 10px; }
+.task-ai-summary { align-items: flex-start; background: #f7f4ff; border: 1px solid #eee8ff; border-radius: 6px; color: #6654a7; display: flex; font-size: 9px; gap: 7px; line-height: 1.5; margin: 0 0 10px; padding: 8px 9px; }
+.task-ai-summary svg { flex: 0 0 auto; margin-top: 1px; }
+.task-ai-summary-error { background: #fff7f6; border-color: #f4dedb; color: #b85d55; }
 .task-meta { align-items: center; color: #858493; display: flex; flex-wrap: wrap; font-size: 8px; gap: 14px; }
 .project-tag, .priority, .task-due, .task-assignee { align-items: center; display: inline-flex; gap: 5px; }
 .project-tag .project-dot { height: 6px; width: 6px; }

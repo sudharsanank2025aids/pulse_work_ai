@@ -6,6 +6,8 @@ import User from "../models/User.js";
 import { HttpError } from "../middleware/errors.js";
 import { uploadTaskImage } from "../services/cloudinary.js";
 import { createTaskSchema, idSchema, updateTaskSchema } from "../validation.js";
+import { summarizeTask } from "../services/ai.js";
+import { aiRateLimiter } from "./ai.js";
 
 const router = Router();
 const maxImageSize = 5 * 1024 * 1024;
@@ -66,6 +68,15 @@ router.post("/:id/attachments", imageUpload.single("image"), async (req, res) =>
   await task.save();
 
   res.status(201).json({ data: task.attachments.at(-1) });
+});
+
+router.post("/:id/summarize", aiRateLimiter, async (req, res) => {
+  const id = idSchema.parse(req.params.id);
+  const task = await Task.findById(id).lean();
+  if (!task) throw new HttpError(404, "Task not found");
+
+  const summary = await summarizeTask(task);
+  res.json({ data: { summary } });
 });
 
 router.patch("/:id", async (req, res) => {

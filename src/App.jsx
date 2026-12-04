@@ -320,6 +320,33 @@ function Sidebar({
 
 function TaskCard({ task, onToggle, onDuplicate, onDelete }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [summaryState, setSummaryState] = useState({ loading: false, summary: "", error: "" });
+
+  const summarizeTask = async () => {
+    setSummaryState({ loading: true, summary: "", error: "" });
+    try {
+      const result = await authRequest("/ai/summarize", {
+        method: "POST",
+        body: JSON.stringify({
+          title: task.title,
+          description: task.description,
+          project: task.project,
+          priority: task.priority,
+          status: task.status,
+          dueDate: task.dueDate,
+        }),
+      });
+      setSummaryState({ loading: false, summary: result.summary, error: "" });
+    } catch (error) {
+      setSummaryState({
+        loading: false,
+        summary: "",
+        error: error.status === 429
+          ? "AI rate limit reached. Please try again later."
+          : error.message || "Unable to summarize this task.",
+      });
+    }
+  };
 
   return (
     <article className={`task-card${task.status === "Complete" ? " task-card-complete" : ""}`}>
@@ -346,6 +373,9 @@ function TaskCard({ task, onToggle, onDuplicate, onDelete }) {
             </button>
             {menuOpen && (
               <div className="task-menu">
+                <button type="button" onClick={() => { summarizeTask(); setMenuOpen(false); }} disabled={summaryState.loading}>
+                  <Sparkles size={12} /> {summaryState.loading ? "Summarizing..." : "Summarize with AI"}
+                </button>
                 <button type="button" onClick={() => { onDuplicate(task); setMenuOpen(false); }}>Duplicate task</button>
                 <button className="menu-danger" type="button" onClick={() => onDelete(task.id)}>Delete task</button>
               </div>
@@ -353,6 +383,12 @@ function TaskCard({ task, onToggle, onDuplicate, onDelete }) {
           </div>
         </div>
         <p className="task-description">{task.description}</p>
+        {(summaryState.summary || summaryState.error || summaryState.loading) && (
+          <div className={`task-ai-summary${summaryState.error ? " task-ai-summary-error" : ""}`} role="status">
+            <Sparkles size={13} />
+            <span>{summaryState.loading ? "Generating a concise summary..." : summaryState.error || summaryState.summary}</span>
+          </div>
+        )}
         <div className="task-meta">
           <span className="project-tag"><span className={`project-dot ${task.project === "Engineering" ? "dot-orange" : task.project === "Research" ? "dot-green" : "dot-purple"}`} />{task.project}</span>
           <span className={`priority priority-${task.priority.toLowerCase()}`}>

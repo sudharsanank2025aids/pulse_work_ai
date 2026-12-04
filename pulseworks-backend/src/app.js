@@ -6,6 +6,7 @@ import { requireAuth } from "./middleware/auth.js";
 import authRouter from "./routes/auth.js";
 import tasksRouter from "./routes/tasks.js";
 import usersRouter from "./routes/users.js";
+import aiRouter from "./routes/ai.js";
 
 const app = express();
 const allowedOrigins = (process.env.FRONTEND_ORIGIN ?? "http://localhost:5173")
@@ -35,6 +36,7 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api/tasks", requireAuth, tasksRouter);
 app.use("/api/users", usersRouter);
+app.use("/api/ai", requireAuth, aiRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
